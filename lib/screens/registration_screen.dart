@@ -620,9 +620,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                     ),
                     _buildTextField(
                       locale,
-                      'number',
+                      'parent_phone',
                       (v) => _parentNumber = v,
                       initialValue: _parentNumber,
+                      keyboardType: TextInputType.phone,
                     ),
 
                     const SizedBox(height: 20),

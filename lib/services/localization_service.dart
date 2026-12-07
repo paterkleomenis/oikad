@@ -174,6 +174,7 @@ class LocalizationService {
       'parent_region': 'Parent Region',
       'parent_postal': 'Parent Postal Code',
       'parent_country': 'Parent Country',
+      'parent_phone': 'Parent Phone',
 
       // Document specific translations
       'student_photo': 'Student Photo',
@@ -558,6 +559,7 @@ class LocalizationService {
       'parent_region': 'Περιφέρεια Γονέων',
       'parent_postal': 'Ταχυδρομικός Κώδικας Γονέων',
       'parent_country': 'Χώρα Γονέων',
+      'parent_phone': 'Τηλέφωνο Γονέων',
 
       // Document specific translations
       'student_photo': 'Φωτογραφία Φοιτητή',
