@@ -67,13 +67,7 @@ CREATE POLICY "Users can manage their own health forms"
     WITH CHECK (auth.uid()::text = (SELECT auth_user_id::text FROM dormitory_students WHERE id = student_id));
 
 DROP POLICY IF EXISTS "Allow anonymous health form access" ON student_health_forms;
-CREATE POLICY "Allow anonymous health form access"
-    ON student_health_forms FOR ALL
-    TO anon
-    USING (true)
-    WITH CHECK (true);
 
 GRANT ALL ON student_health_forms TO authenticated;
-GRANT ALL ON student_health_forms TO anon;
 
 COMMENT ON TABLE student_health_forms IS 'Ηλεκτρονική φόρμα υγειονομικών στοιχείων (stoixia.docx)';

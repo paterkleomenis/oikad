@@ -264,6 +264,25 @@ CREATE TRIGGER update_student_receipts_updated_at
     BEFORE UPDATE ON student_receipts
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+-- Keep auth_user_id aligned with the student id so RLS policies work for
+-- students created from the admin panel (they only send id + auth user id).
+CREATE OR REPLACE FUNCTION set_student_auth_user_id()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF NEW.auth_user_id IS NULL THEN
+        NEW.auth_user_id = NEW.id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER set_dormitory_students_auth_user_id
+    BEFORE INSERT OR UPDATE OF id, auth_user_id ON dormitory_students
+    FOR EACH ROW EXECUTE FUNCTION set_student_auth_user_id();
+
 -- ===========================================================================
 -- 8. VIEWS FOR APPLICATION COMPATIBILITY
 -- ===========================================================================
@@ -453,14 +472,7 @@ CREATE POLICY "Users can manage their own health forms"
     USING (auth.uid()::text = (SELECT auth_user_id::text FROM dormitory_students WHERE id = student_id))
     WITH CHECK (auth.uid()::text = (SELECT auth_user_id::text FROM dormitory_students WHERE id = student_id));
 
-CREATE POLICY "Allow anonymous health form access"
-    ON student_health_forms FOR ALL
-    TO anon
-    USING (true)
-    WITH CHECK (true);
-
 GRANT ALL ON student_health_forms TO authenticated;
-GRANT ALL ON student_health_forms TO anon;
 
 COMMENT ON TABLE student_health_forms IS 'Ηλεκτρονική φόρμα υγειονομικών στοιχείων (stoixia.docx)';
 
