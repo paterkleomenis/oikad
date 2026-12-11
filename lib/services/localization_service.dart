@@ -313,6 +313,7 @@ class LocalizationService {
       'uploaded': 'Uploaded',
       'size': 'Size',
       'downloading': 'Downloading...',
+      'download_started': 'Download started. Check your browser downloads.',
       'download_failed': 'Download failed',
       'download_error': 'Download error',
       'download_cancelled': 'Download cancelled',
@@ -708,6 +709,8 @@ class LocalizationService {
       'uploaded': 'Ανέβηκε',
       'size': 'Μέγεθος',
       'downloading': 'Λήψη σε εξέλιξη...',
+      'download_started':
+          'Η λήψη ξεκίνησε. Ελέγξτε τις λήψεις του περιηγητή σας.',
       'download_failed': 'Η λήψη απέτυχε',
       'download_error': 'Σφάλμα λήψης',
       'download_cancelled': 'Η λήψη ακυρώθηκε',

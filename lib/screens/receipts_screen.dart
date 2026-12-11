@@ -7,6 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/receipts_service.dart';
 import '../services/localization_service.dart';
+import '../services/web_file_download_io.dart'
+    if (dart.library.html) '../services/web_file_download_web.dart'
+    as web_download;
 
 class ReceiptsScreen extends StatefulWidget {
   const ReceiptsScreen({super.key});
@@ -126,52 +129,42 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
     final locale = Localizations.localeOf(context).languageCode;
     final fileName = receipt['original_file_name'] as String;
 
-    if (kIsWeb) {
-      // For web, show message that download is not supported
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(t(locale, 'web_download_not_supported')),
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
-      return;
-    }
-
-    // Show download options dialog
-    final option = await showDialog<String>(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text(t(locale, 'download_options')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('${t(locale, 'file_name')}: $fileName'),
-              const SizedBox(height: 16),
-              Text(t(locale, 'choose_download_location')),
+    String? option;
+    if (!kIsWeb) {
+      // Show download options dialog (desktop/mobile only)
+      option = await showDialog<String>(
+        context: context,
+        builder: (BuildContext context) {
+          return AlertDialog(
+            title: Text(t(locale, 'download_options')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${t(locale, 'file_name')}: $fileName'),
+                const SizedBox(height: 16),
+                Text(t(locale, 'choose_download_location')),
+              ],
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop('downloads'),
+                child: Text(t(locale, 'downloads_folder')),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop('choose'),
+                child: Text(t(locale, 'choose_location')),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(t(locale, 'cancel')),
+              ),
             ],
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop('downloads'),
-              child: Text(t(locale, 'downloads_folder')),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop('choose'),
-              child: Text(t(locale, 'choose_location')),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(t(locale, 'cancel')),
-            ),
-          ],
-        );
-      },
-    );
+          );
+        },
+      );
 
-    if (option == null) return;
+      if (option == null) return;
+    }
 
     try {
       // Show loading indicator
@@ -187,6 +180,23 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(SnackBar(content: Text(t(locale, 'download_failed'))));
+        }
+        return;
+      }
+
+      if (kIsWeb) {
+        web_download.saveBytes(
+          bytes,
+          fileName,
+          mimeType: _receiptMimeType(receipt),
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(t(locale, 'download_started')),
+              duration: const Duration(seconds: 3),
+            ),
+          );
         }
         return;
       }
@@ -481,6 +491,26 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
         ],
       ),
     );
+  }
+
+  String _receiptMimeType(Map<String, dynamic> receipt) {
+    final mime = receipt['mime_type']?.toString();
+    if (mime != null &&
+        mime.isNotEmpty &&
+        mime != 'application/octet-stream') {
+      return mime;
+    }
+    switch ((receipt['file_type'] ?? '').toString().toLowerCase()) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      default:
+        return 'application/octet-stream';
+    }
   }
 
   IconData _getFileIcon(String fileType) {
