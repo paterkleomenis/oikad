@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../notifiers.dart';
 import '../services/localization_service.dart';
 import '../services/document_service.dart';
+import '../services/health_service.dart';
 import '../services/auth_service.dart';
 import '../services/image_processing_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -31,6 +32,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   PlatformFile? _passportPhoto;
   PlatformFile? _idBackPhoto;
   PlatformFile? _medicalCertificateFile;
+
+  // Health documents (optional)
+  PlatformFile? _healthFormFile;
+  PlatformFile? _vaccinationCardFile;
+  PlatformFile? _medicalDiagnosisFile;
+  PlatformFile? _otherMedicalFile;
 
   // Consent
   bool _consentAccepted = false;
@@ -165,6 +172,25 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         }
       }
 
+      // Health documents live in a separate table/bucket.
+      final healthDocumentMap = <String, Map<String, dynamic>>{};
+      try {
+        final healthDocuments = await HealthService.getStudentDocuments(
+          studentId,
+        );
+        for (final doc in healthDocuments) {
+          final category = doc['category'] as Map<String, dynamic>?;
+          final categoryKey = category?['category_key'] as String?;
+          if (categoryKey != null) {
+            healthDocumentMap[categoryKey] = doc;
+          }
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('Error loading health documents: $e');
+        }
+      }
+
       // Restore UI state based on existing documents
       setState(() {
         // Check which documents exist and create placeholder PlatformFiles
@@ -211,6 +237,42 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           final doc = documentMap['medical_certificate']!;
           _medicalCertificateFile = PlatformFile(
             name: doc['original_file_name'] ?? 'medical_certificate',
+            size: doc['file_size_bytes'] ?? 0,
+            path: doc['file_path'],
+          );
+        }
+
+        if (healthDocumentMap.containsKey('health_form')) {
+          final doc = healthDocumentMap['health_form']!;
+          _healthFormFile = PlatformFile(
+            name: doc['original_file_name'] ?? 'health_form',
+            size: doc['file_size_bytes'] ?? 0,
+            path: doc['file_path'],
+          );
+        }
+
+        if (healthDocumentMap.containsKey('vaccination_card')) {
+          final doc = healthDocumentMap['vaccination_card']!;
+          _vaccinationCardFile = PlatformFile(
+            name: doc['original_file_name'] ?? 'vaccination_card',
+            size: doc['file_size_bytes'] ?? 0,
+            path: doc['file_path'],
+          );
+        }
+
+        if (healthDocumentMap.containsKey('medical_diagnosis')) {
+          final doc = healthDocumentMap['medical_diagnosis']!;
+          _medicalDiagnosisFile = PlatformFile(
+            name: doc['original_file_name'] ?? 'medical_diagnosis',
+            size: doc['file_size_bytes'] ?? 0,
+            path: doc['file_path'],
+          );
+        }
+
+        if (healthDocumentMap.containsKey('other_medical')) {
+          final doc = healthDocumentMap['other_medical']!;
+          _otherMedicalFile = PlatformFile(
+            name: doc['original_file_name'] ?? 'other_medical',
             size: doc['file_size_bytes'] ?? 0,
             path: doc['file_path'],
           );
@@ -293,6 +355,18 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               break;
             case 'medical_certificate':
               _medicalCertificateFile = file;
+              break;
+            case 'health_form':
+              _healthFormFile = file;
+              break;
+            case 'vaccination_card':
+              _vaccinationCardFile = file;
+              break;
+            case 'medical_diagnosis':
+              _medicalDiagnosisFile = file;
+              break;
+            case 'other_medical':
+              _otherMedicalFile = file;
               break;
           }
         });
@@ -453,6 +527,38 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           file: _medicalCertificateFile!,
         );
         uploadedFiles.add(result);
+      }
+
+      // Upload health documents (optional)
+      if (_healthFormFile != null && _healthFormFile!.bytes != null) {
+        await HealthService.uploadDocument(
+          studentId: studentId,
+          categoryKey: 'health_form',
+          file: _healthFormFile!,
+        );
+      }
+      if (_vaccinationCardFile != null &&
+          _vaccinationCardFile!.bytes != null) {
+        await HealthService.uploadDocument(
+          studentId: studentId,
+          categoryKey: 'vaccination_card',
+          file: _vaccinationCardFile!,
+        );
+      }
+      if (_medicalDiagnosisFile != null &&
+          _medicalDiagnosisFile!.bytes != null) {
+        await HealthService.uploadDocument(
+          studentId: studentId,
+          categoryKey: 'medical_diagnosis',
+          file: _medicalDiagnosisFile!,
+        );
+      }
+      if (_otherMedicalFile != null && _otherMedicalFile!.bytes != null) {
+        await HealthService.uploadDocument(
+          studentId: studentId,
+          categoryKey: 'other_medical',
+          file: _otherMedicalFile!,
+        );
       }
 
       // Get category IDs for selected documents
@@ -971,6 +1077,48 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     t(locale, 'medical_certificate'),
                     'medical_certificate',
                     _medicalCertificateFile,
+                  ),
+
+                  const SizedBox(height: 24),
+                  const Divider(thickness: 1.5, height: 24),
+
+                  Text(
+                    t(locale, 'health_documents_section'),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white
+                          : null,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  _buildFileUpload(
+                    locale,
+                    t(locale, 'health_form'),
+                    'health_form',
+                    _healthFormFile,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildFileUpload(
+                    locale,
+                    t(locale, 'vaccination_card'),
+                    'vaccination_card',
+                    _vaccinationCardFile,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildFileUpload(
+                    locale,
+                    t(locale, 'medical_diagnosis'),
+                    'medical_diagnosis',
+                    _medicalDiagnosisFile,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildFileUpload(
+                    locale,
+                    t(locale, 'other_medical'),
+                    'other_medical',
+                    _otherMedicalFile,
                   ),
 
                   const SizedBox(height: 24),

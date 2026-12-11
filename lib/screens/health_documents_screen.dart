@@ -1,15 +1,11 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../notifiers.dart';
 import '../services/localization_service.dart';
-import '../services/health_service.dart';
 import '../services/health_form_service.dart';
 import '../services/auth_service.dart';
-import '../services/image_processing_service.dart';
-import '../services/text_utils.dart';
 import 'welcome_screen.dart';
 
 class HealthDocumentsScreen extends StatefulWidget {
@@ -23,16 +19,9 @@ class HealthDocumentsScreen extends StatefulWidget {
 class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  // File uploads
-  PlatformFile? _healthForm;
-  PlatformFile? _vaccinationCard;
-  PlatformFile? _medicalDiagnosis;
-  PlatformFile? _otherMedical;
-
   bool _isLoading = false;
   bool _isLoadingData = true;
 
-  // --- Υγειονομικά στοιχεία (stoixia.docx) ---
   final _firstNameCtrl = TextEditingController();
   final _lastNameCtrl = TextEditingController();
   final _fatherNameCtrl = TextEditingController();
@@ -65,7 +54,7 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
   void initState() {
     super.initState();
     _checkAuthentication();
-    _loadExistingDocuments();
+    _loadExistingForm();
   }
 
   @override
@@ -100,7 +89,7 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
     return DateTime.tryParse(v.toString());
   }
 
-  Future<void> _loadExistingDocuments() async {
+  Future<void> _loadExistingForm() async {
     if (!AuthService.isAuthenticated) {
       setState(() {
         _isLoadingData = false;
@@ -109,32 +98,11 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
     }
 
     try {
-      final currentUserId = AuthService.currentUserId;
-      if (currentUserId == null) return;
+      final studentId = AuthService.currentUserId;
+      if (studentId == null) return;
 
-      final studentId = currentUserId;
-
-      // Load existing documents
-      final existingDocuments = await HealthService.getStudentDocuments(
-        studentId,
-      );
-
-      // Create a map of category keys to document info
-      final documentMap = <String, Map<String, dynamic>>{};
-      for (final doc in existingDocuments) {
-        final category = doc['category'] as Map<String, dynamic>?;
-        if (category != null) {
-          final categoryKey = category['category_key'] as String?;
-          if (categoryKey != null) {
-            documentMap[categoryKey] = doc;
-          }
-        }
-      }
-
-      // Load health questionnaire form
       final form = await HealthFormService.getForm(studentId);
 
-      // Prefill names from registration if form is empty
       Map<String, dynamic>? registration;
       try {
         registration = await Supabase.instance.client
@@ -145,42 +113,6 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
       } catch (_) {}
 
       setState(() {
-        if (documentMap.containsKey('health_form')) {
-          final doc = documentMap['health_form']!;
-          _healthForm = PlatformFile(
-            name: doc['original_file_name'] ?? 'health_form',
-            size: doc['file_size_bytes'] ?? 0,
-            path: doc['file_path'],
-          );
-        }
-
-        if (documentMap.containsKey('vaccination_card')) {
-          final doc = documentMap['vaccination_card']!;
-          _vaccinationCard = PlatformFile(
-            name: doc['original_file_name'] ?? 'vaccination_card',
-            size: doc['file_size_bytes'] ?? 0,
-            path: doc['file_path'],
-          );
-        }
-
-        if (documentMap.containsKey('medical_diagnosis')) {
-          final doc = documentMap['medical_diagnosis']!;
-          _medicalDiagnosis = PlatformFile(
-            name: doc['original_file_name'] ?? 'medical_diagnosis',
-            size: doc['file_size_bytes'] ?? 0,
-            path: doc['file_path'],
-          );
-        }
-
-        if (documentMap.containsKey('other_medical')) {
-          final doc = documentMap['other_medical']!;
-          _otherMedical = PlatformFile(
-            name: doc['original_file_name'] ?? 'other_medical',
-            size: doc['file_size_bytes'] ?? 0,
-            path: doc['file_path'],
-          );
-        }
-
         if (form != null) {
           _firstNameCtrl.text = (form['first_name'] ?? '').toString();
           _lastNameCtrl.text = (form['last_name'] ?? '').toString();
@@ -212,23 +144,15 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
               (form['other_observations'] ?? '').toString();
           _healthConsent = (form['consent_accepted'] as bool?) ?? false;
         } else if (registration != null) {
-          if (_firstNameCtrl.text.isEmpty) {
-            _firstNameCtrl.text =
-                (registration['name'] ?? '').toString().toUpperCase();
-          }
-          if (_lastNameCtrl.text.isEmpty) {
-            _lastNameCtrl.text =
-                (registration['family_name'] ?? '').toString().toUpperCase();
-          }
-          if (_fatherNameCtrl.text.isEmpty) {
-            _fatherNameCtrl.text =
-                (registration['father_name'] ?? '').toString().toUpperCase();
-          }
-          if (_motherNameCtrl.text.isEmpty) {
-            _motherNameCtrl.text =
-                (registration['mother_name'] ?? '').toString().toUpperCase();
-          }
-          _birthDate ??= _parseDate(registration['birth_date']);
+          _firstNameCtrl.text =
+              (registration['name'] ?? '').toString().toUpperCase();
+          _lastNameCtrl.text =
+              (registration['family_name'] ?? '').toString().toUpperCase();
+          _fatherNameCtrl.text =
+              (registration['father_name'] ?? '').toString().toUpperCase();
+          _motherNameCtrl.text =
+              (registration['mother_name'] ?? '').toString().toUpperCase();
+          _birthDate = _parseDate(registration['birth_date']);
         }
       });
 
@@ -237,7 +161,7 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
       }
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('Error loading existing health documents: $e');
+        debugPrint('Error loading health form: $e');
       }
     } finally {
       if (mounted) {
@@ -248,63 +172,7 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
     }
   }
 
-  Future<void> _pickFile(String fileType) async {
-    if (_isViewOnly) return;
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
-        allowMultiple: false,
-        withData: true,
-      );
-
-      if (result != null && result.files.isNotEmpty) {
-        final file = result.files.first;
-
-        // Validate file
-        final validation = ImageProcessingService.validateFileForUpload(file);
-        if (!validation['valid']) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(validation['message']),
-                backgroundColor: Colors.orange,
-              ),
-            );
-          }
-          return;
-        }
-
-        setState(() {
-          switch (fileType) {
-            case 'health_form':
-              _healthForm = file;
-              break;
-            case 'vaccination_card':
-              _vaccinationCard = file;
-              break;
-            case 'medical_diagnosis':
-              _medicalDiagnosis = file;
-              break;
-            case 'other_medical':
-              _otherMedical = file;
-              break;
-          }
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error selecting file: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  bool _validateHealthForm(String locale) {
+  bool _validateQuestionnaire(String locale) {
     if (_firstNameCtrl.text.trim().isEmpty ||
         _lastNameCtrl.text.trim().isEmpty ||
         _fatherNameCtrl.text.trim().isEmpty ||
@@ -318,7 +186,7 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
         _specialDiet == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(t(locale, 'health_questionnaire_subtitle')),
+          content: Text(t(locale, 'health_questionnaire_incomplete')),
           backgroundColor: Colors.orange,
         ),
       );
@@ -336,37 +204,24 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
     return true;
   }
 
-  Future<void> _saveDocuments() async {
+  Future<void> _save() async {
     if (_isViewOnly) return;
     final locale = context.read<LocaleNotifier>().locale;
 
-    if (!_validateHealthForm(locale)) return;
-
-    // Validate required file
-    if (_healthForm == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t(locale, 'health_form_required')),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
+    if (!_validateQuestionnaire(locale)) return;
 
     setState(() {
       _isLoading = true;
     });
 
     try {
-      if (!AuthService.isAuthenticated) {
+      final studentId = AuthService.currentUserId;
+      if (studentId == null) {
         throw Exception('User not authenticated');
       }
 
-      final currentUserId = AuthService.currentUserId;
-      if (currentUserId == null) return;
-
-      // Save questionnaire first
-      await HealthFormService.saveForm(currentUserId, {
+      await HealthFormService.saveForm(studentId, {
         'first_name': _firstNameCtrl.text.trim().toUpperCase(),
         'last_name': _lastNameCtrl.text.trim().toUpperCase(),
         'father_name': _fatherNameCtrl.text.trim().toUpperCase(),
@@ -404,49 +259,12 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
         'consent_date': DateTime.now().toIso8601String(),
       });
 
-      // Upload health form file
-      if (_healthForm != null && _healthForm!.bytes != null) {
-        await HealthService.uploadDocument(
-          studentId: currentUserId,
-          categoryKey: 'health_form',
-          file: _healthForm!,
-        );
-      }
-
-      // Upload vaccination card
-      if (_vaccinationCard != null && _vaccinationCard!.bytes != null) {
-        await HealthService.uploadDocument(
-          studentId: currentUserId,
-          categoryKey: 'vaccination_card',
-          file: _vaccinationCard!,
-        );
-      }
-
-      // Upload medical diagnosis
-      if (_medicalDiagnosis != null && _medicalDiagnosis!.bytes != null) {
-        await HealthService.uploadDocument(
-          studentId: currentUserId,
-          categoryKey: 'medical_diagnosis',
-          file: _medicalDiagnosis!,
-        );
-      }
-
-      // Upload other medical
-      if (_otherMedical != null && _otherMedical!.bytes != null) {
-        await HealthService.uploadDocument(
-          studentId: currentUserId,
-          categoryKey: 'other_medical',
-          file: _otherMedical!,
-        );
-      }
-
-      // Mark as completed
       if (mounted) {
         context.read<CompletionNotifier>().markHealthCompleted();
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(t(locale, 'documents_saved')),
+            content: Text(t(locale, 'health_saved')),
             backgroundColor: Colors.green,
           ),
         );
@@ -457,7 +275,7 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error saving documents: $e'),
+            content: Text('Error saving health form: $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -469,170 +287,6 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
         });
       }
     }
-  }
-
-  Widget _buildThumbnailPreview(PlatformFile? file) {
-    if (file == null) return const SizedBox.shrink();
-
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? Colors.white.withValues(alpha: 0.3)
-              : Colors.grey.shade300,
-        ),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: file.bytes != null && ImageProcessingService.isImageFile(file)
-            ? Image.memory(
-                file.bytes!,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(Icons.image, size: 20);
-                },
-              )
-            : file.path != null
-            ? Stack(
-                alignment: Alignment.center,
-                children: [
-                  Icon(
-                    ImageProcessingService.isImageFile(file)
-                        ? Icons.image
-                        : ImageProcessingService.isPdfFile(file)
-                        ? Icons.picture_as_pdf
-                        : Icons.insert_drive_file,
-                    size: 20,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.white70
-                        : Colors.grey.shade600,
-                  ),
-                  Positioned(
-                    bottom: 2,
-                    right: 2,
-                    child: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: Colors.green,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.surface,
-                          width: 1,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.check,
-                        color: Colors.white,
-                        size: 8,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : Icon(
-                ImageProcessingService.isPdfFile(file)
-                    ? Icons.picture_as_pdf
-                    : Icons.insert_drive_file,
-                size: 20,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white70
-                    : Colors.grey.shade600,
-              ),
-      ),
-    );
-  }
-
-  Widget _buildFileUpload(
-    String locale,
-    String label,
-    String fileType,
-    PlatformFile? currentFile, {
-    bool required = false,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white
-                    : null,
-              ),
-            ),
-            if (required) ...[
-              const SizedBox(width: 4),
-              const Text(
-                '*',
-                style: TextStyle(
-                  color: Colors.red,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 8),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white.withValues(alpha: 0.3)
-                  : Colors.grey.shade300,
-            ),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              ElevatedButton(
-                onPressed: _isViewOnly ? null : () => _pickFile(fileType),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor:
-                      Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF64B5F6)
-                      : Theme.of(context).primaryColor,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: const Text(
-                  'Choose File',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  currentFile != null
-                      ? TextUtils.formatFileName(currentFile.name)
-                      : t(locale, 'no_file_selected'),
-                  style: TextStyle(
-                    color: currentFile != null
-                        ? Theme.of(context).colorScheme.onSurface
-                        : Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              _buildThumbnailPreview(currentFile),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
-    );
   }
 
   Widget _qText(
@@ -840,16 +494,16 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
               ),
               _qText(locale, 'health_recent_surgeries', _surgeriesCtrl,
                   maxLines: 3),
-              _qBool(locale, 'health_hepatitis_covered', _hepatitisCovered,
-                  (v) => setState(() => _hepatitisCovered = v),
-                  required: true),
-              _qDate(locale, 'health_hepatitis_date', _hepatitisDate,
-                  (v) => setState(() => _hepatitisDate = v)),
               _qBool(locale, 'health_tetanus_covered', _tetanusCovered,
                   (v) => setState(() => _tetanusCovered = v),
                   required: true),
               _qDate(locale, 'health_tetanus_date', _tetanusDate,
                   (v) => setState(() => _tetanusDate = v)),
+              _qBool(locale, 'health_hepatitis_covered', _hepatitisCovered,
+                  (v) => setState(() => _hepatitisCovered = v),
+                  required: true),
+              _qDate(locale, 'health_hepatitis_date', _hepatitisDate,
+                  (v) => setState(() => _hepatitisDate = v)),
               _qBool(locale, 'health_meningitis_covered', _meningitisCovered,
                   (v) => setState(() => _meningitisCovered = v),
                   required: true),
@@ -929,6 +583,38 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? Colors.white.withValues(alpha: 0.05)
+                      : Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 20,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white70
+                          : Colors.blue.shade700,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        t(locale, 'health_documents_note'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white70
+                              : Colors.blue.shade900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -951,7 +637,7 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
           onPressed: () => Navigator.of(context).pop(),
           tooltip: t(locale, 'back'),
         ),
-        title: Text(t(locale, 'health_documents')),
+        title: Text(t(locale, 'health_questionnaire')),
       ),
       body: SingleChildScrollView(
         child: Padding(
@@ -985,102 +671,44 @@ class _HealthDocumentsScreenState extends State<HealthDocumentsScreen> {
                   ),
                 ),
               _buildQuestionnaire(locale),
-              const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t(locale, 'upload_health_documents'),
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white
-                              : null,
-                          fontWeight: FontWeight.bold,
-                        ),
+              if (!_isViewOnly) ...[
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _save,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF64B5F6)
+                          : Theme.of(context).primaryColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        t(locale, 'upload_health_documents_subtitle'),
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white70
-                              : Colors.grey.shade600,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      _buildFileUpload(
-                        locale,
-                        t(locale, 'health_form'),
-                        'health_form',
-                        _healthForm,
-                        required: true,
-                      ),
-                      const SizedBox(height: 16),
-                      _buildFileUpload(
-                        locale,
-                        t(locale, 'vaccination_card'),
-                        'vaccination_card',
-                        _vaccinationCard,
-                      ),
-                      const SizedBox(height: 16),
-                      _buildFileUpload(
-                        locale,
-                        t(locale, 'medical_diagnosis'),
-                        'medical_diagnosis',
-                        _medicalDiagnosis,
-                      ),
-                      const SizedBox(height: 16),
-                      _buildFileUpload(
-                        locale,
-                        t(locale, 'other_medical'),
-                        'other_medical',
-                        _otherMedical,
-                      ),
-                      const SizedBox(height: 32),
-                      if (!_isViewOnly)
-                        SizedBox(
-                          width: double.infinity,
-                          height: 56,
-                          child: ElevatedButton(
-                            onPressed: _isLoading ? null : _saveDocuments,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor:
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? const Color(0xFF64B5F6)
-                                  : Theme.of(context).primaryColor,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
                               ),
                             ),
-                            child: _isLoading
-                                ? const SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        Colors.white,
-                                      ),
-                                    ),
-                                  )
-                                : Text(
-                                    t(locale, 'submit'),
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                          )
+                        : Text(
+                            t(locale, 'submit'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                    ],
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

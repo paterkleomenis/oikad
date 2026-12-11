@@ -183,6 +183,7 @@ class LocalizationService {
       'passport_photo': 'Passport Photo',
       'medical_certificate': 'Medical Certificate',
       'health_documents': 'Health Documents',
+      'health_documents_section': 'Health Documents (optional)',
       'upload_health_documents': 'Upload Health Documents',
       'upload_health_documents_subtitle':
           'Upload your health history form and other medical documents',
@@ -218,8 +219,9 @@ class LocalizationService {
       'health_condition_diabetes': 'Diabetes',
       'health_condition_asthma': 'Asthma',
       'health_condition_heart': 'Heart condition',
-      'health_condition_epilepsy': 'Epilepsy',
+      'health_condition_sleepwalking': 'Sleepwalking',
       'health_condition_allergy': 'Allergies',
+      'health_condition_infectious': 'Infectious disease',
       'health_condition_other': 'Other',
       'health_conditions_details': 'Condition details',
       'health_other_observations': 'Other observations',
@@ -227,6 +229,10 @@ class LocalizationService {
       'health_consent_text':
           'I declare that all the above details are true and I have read and accept the Privacy Policy',
       'health_consent_required': 'You must accept the health consent',
+      'health_questionnaire_incomplete':
+          'Please fill in all required fields of the questionnaire',
+      'health_documents_note':
+          'Health documents (health certificate, vaccination card, etc.) are uploaded in the Documents section.',
       'health_select_date': 'Select date',
       'health_saved': 'Health details saved successfully',
       'health_card': 'Health Card',
@@ -568,6 +574,7 @@ class LocalizationService {
       'passport_photo': 'Φωτογραφία Διαβατηρίου',
       'medical_certificate': 'Ιατρικό Πιστοποιητικό',
       'health_documents': 'Έγγραφα Υγείας',
+      'health_documents_section': 'Έγγραφα Υγείας (προαιρετικά)',
       'upload_health_documents': 'Ανέβασμα Εγγράφων Υγείας',
       'upload_health_documents_subtitle':
           'Ανεβάστε το ατομικό δελτίο υγείας και άλλα ιατρικά έγγραφα',
@@ -603,15 +610,20 @@ class LocalizationService {
       'health_condition_diabetes': 'Διαβήτης',
       'health_condition_asthma': 'Άσθμα',
       'health_condition_heart': 'Καρδιακή πάθηση',
-      'health_condition_epilepsy': 'Επιληψία',
+      'health_condition_sleepwalking': 'Υπνοβασία',
       'health_condition_allergy': 'Αλλεργίες',
-      'health_condition_other': 'Άλλο',
+      'health_condition_infectious': 'Μεταδοτική ασθένεια',
+      'health_condition_other': 'Κάτι άλλο',
       'health_conditions_details': 'Λεπτομέρειες (άλλων παθήσεων)',
       'health_other_observations': 'Άλλες παρατηρήσεις',
       'health_consent': 'Συναίνεση',
       'health_consent_text':
           'Δηλώνω υπεύθυνα ότι όλα τα παραπάνω στοιχεία είναι αληθή και έχω διαβάσει και αποδέχομαι την Πολιτική Απορρήτου',
       'health_consent_required': 'Πρέπει να αποδεχτείτε τη συναίνεση υγείας',
+      'health_questionnaire_incomplete':
+          'Συμπληρώστε όλα τα υποχρεωτικά πεδία του ερωτηματολογίου',
+      'health_documents_note':
+          'Τα έγγραφα υγείας (δελτίο υγείας, κάρτα εμβολιασμών κ.λπ.) ανεβαίνουν στην ενότητα «Δικαιολογητικά».',
       'health_select_date': 'Επιλέξτε ημερομηνία',
       'health_saved': 'Τα υγειονομικά στοιχεία αποθηκεύτηκαν με επιτυχία',
       'health_card': 'Κάρτα Υγείας',

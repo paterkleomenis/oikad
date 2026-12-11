@@ -502,9 +502,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     : Theme.of(context).colorScheme.primary,
                               ),
                             ),
-                            title: Text(t(locale, 'upload_health_documents')),
+                            title: Text(t(locale, 'health_questionnaire')),
                             subtitle: Text(
-                              t(locale, 'upload_health_documents_subtitle'),
+                              t(locale, 'health_questionnaire_subtitle'),
                             ),
                             trailing: Icon(
                               Icons.arrow_forward_ios,
@@ -653,7 +653,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               _buildCompletedTaskItem(
                 context,
                 locale,
-                'upload_health_documents',
+                'health_questionnaire',
                 Icons.medical_services_outlined,
                 onView: () {
                   Navigator.pop(context);

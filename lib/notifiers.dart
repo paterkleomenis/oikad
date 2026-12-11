@@ -328,42 +328,14 @@ class CompletionNotifier extends ChangeNotifier {
         }
       }
 
-      // Check health documents completion (files OR questionnaire form)
+      // Health task is now the questionnaire (files live under Documents).
       try {
-        final healthResult = await Supabase.instance.client
-            .from('student_health_documents')
+        final formResult = await Supabase.instance.client
+            .from('student_health_forms')
             .select('id')
             .eq('student_id', studentId)
             .limit(1);
-
-        _healthCompleted = healthResult.isNotEmpty;
-        if (_healthCompleted) {
-          try {
-            final healthObjects = await Supabase.instance.client.storage
-                .from('health-documents')
-                .list(path: studentId);
-            if (healthObjects.isEmpty) {
-              _healthCompleted = false;
-            }
-          } catch (e) {
-            if (kDebugMode) {
-              debugPrint('Error checking health storage: $e');
-            }
-          }
-        }
-        // Questionnaire counts as completion even without files
-        if (!_healthCompleted) {
-          try {
-            final formResult = await Supabase.instance.client
-                .from('student_health_forms')
-                .select('id')
-                .eq('student_id', studentId)
-                .limit(1);
-            if (formResult.isNotEmpty) {
-              _healthCompleted = true;
-            }
-          } catch (_) {}
-        }
+        _healthCompleted = formResult.isNotEmpty;
       } catch (e) {
         // Table might not exist yet if running against old DB
         _healthCompleted = false;

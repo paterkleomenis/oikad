@@ -16,16 +16,17 @@ class HealthFormService {
     'O-',
   ];
 
-  /// Σταθερή λίστα παθήσεων (οι 5 γνωστές από το docx + συμπλήρωση).
+  /// Σταθερή λίστα παθήσεων (όπως στο Δελτίο Υγείας).
   static const List<String> conditionOptions = [
     'lactose', // Ευαισθησία στη λακτόζη
     'enzymes', // Έλλειψη ενζύμων
     'diabetes', // Διαβήτης
     'asthma', // Άσθμα
     'heart', // Καρδιακή πάθηση
-    'epilepsy', // Επιληψία
+    'sleepwalking', // Υπνοβασία
     'allergy', // Αλλεργίες
-    'other', // Άλλο
+    'infectious', // Μεταδοτική ασθένεια
+    'other', // Κάτι άλλο
   ];
 
   static Future<Map<String, dynamic>?> getForm(String studentId) async {
