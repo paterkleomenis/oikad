@@ -1,0 +1,40 @@
+name: Keep scheduled workflows enabled
+
+# GitHub automatically disables every `schedule:` trigger in a public
+# repository after 60 days without a commit. The Supabase keepalive depends
+# on a scheduled workflow, so make a tiny monthly commit to reset that timer.
+# Do not remove this workflow unless you move the keepalive off GitHub Actions.
+
+on:
+  schedule:
+    - cron: "41 5 1 * *" # 05:41 UTC on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: keep-schedules-alive
+  cancel-in-progress: false
+
+jobs:
+  touch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Update activity marker
+        run: date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive-activity.txt
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive-activity.txt
+          if git diff --cached --quiet; then
+            echo "No change to commit"
+            exit 0
+          fi
+          git commit -m "chore: keep scheduled workflows enabled"
+          git push

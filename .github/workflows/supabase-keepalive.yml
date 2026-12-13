@@ -2,31 +2,78 @@ name: Supabase Keepalive
 
 on:
   schedule:
-    - cron: "0 6 * * 3"
+    # Four small queries a day. Supabase pauses Free projects when there is
+    # "too little database activity over a week", and scheduled GitHub runs
+    # can be delayed or occasionally fail, so frequent runs leave plenty of
+    # margin. These are GET requests to a table, i.e. real user queries.
+    - cron: "17 1,7,13,19 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
 
 jobs:
   keepalive:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Ping Supabase
+      - name: Ping database
+        shell: bash
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           KEEPALIVE_TABLE: ${{ secrets.KEEPALIVE_TABLE }}
         run: |
-          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY}" ] || [ -z "${KEEPALIVE_TABLE}" ]; then
-            echo "Missing required secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, KEEPALIVE_TABLE"
+          set -uo pipefail
+
+          if [ -z "${SUPABASE_URL:-}" ]; then
+            echo "::error::SUPABASE_URL secret is missing"
             exit 1
           fi
-          BASE_URL="${SUPABASE_URL%/}"
-          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
-            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
-            "${BASE_URL}/rest/v1/${KEEPALIVE_TABLE}?select=*&limit=1")
-          if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
-            echo "Keepalive OK (${STATUS})"
-            exit 0
+
+          # Prefer the low-privilege publishable/anon key; fall back to the
+          # service role key if the anon secret has not been configured.
+          KEY="${SUPABASE_ANON_KEY:-}"
+          if [ -z "$KEY" ]; then
+            KEY="${SUPABASE_SERVICE_ROLE_KEY:-}"
           fi
-          echo "Keepalive failed (${STATUS})"
+          if [ -z "$KEY" ]; then
+            echo "::error::Set SUPABASE_ANON_KEY or SUPABASE_SERVICE_ROLE_KEY"
+            exit 1
+          fi
+
+          # Any table readable by that key works; a SELECT still executes a
+          # database query. document_categories is readable by anon.
+          TABLE="${KEEPALIVE_TABLE:-document_categories}"
+          URL="${SUPABASE_URL%/}/rest/v1/${TABLE}?select=*&limit=1"
+
+          # GitHub runners occasionally fail DNS resolution ("Could not
+          # resolve host"). Retry with backoff instead of giving up, so a
+          # single bad runner never creates a multi-week gap.
+          for attempt in 1 2 3 4 5 6; do
+            STATUS=$(curl -sS -o /tmp/keepalive.out -w "%{http_code}" \
+              --connect-timeout 15 --max-time 30 \
+              --retry 4 --retry-delay 5 --retry-all-errors \
+              -H "apikey: ${KEY}" \
+              -H "Authorization: Bearer ${KEY}" \
+              "$URL" 2>/tmp/keepalive.err || echo "000")
+
+            if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
+              echo "Keepalive OK (HTTP ${STATUS}) on attempt ${attempt}"
+              exit 0
+            fi
+
+            echo "Attempt ${attempt} failed (HTTP ${STATUS})"
+            if [ -s /tmp/keepalive.err ]; then
+              sed -e "s/${KEY}/***/g" /tmp/keepalive.err
+            fi
+            sleep $((attempt * 10))
+          done
+
+          echo "::error::Keepalive failed after all retries"
           exit 1
