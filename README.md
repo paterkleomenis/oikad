@@ -141,6 +141,22 @@ ENABLE_AUTO_UPDATES=true
 3. **Configure authentication** (email, OAuth, etc.)
 4. **Set up storage buckets** for file uploads
 
+#### Keeping the free-tier project alive
+
+Supabase pauses Free-plan projects after about a week of low database
+activity. Two GitHub Actions keep this project active:
+
+- `.github/workflows/supabase-keepalive.yml` runs a small `SELECT` query four
+  times a day, with retries for transient runner/DNS failures.
+- `.github/workflows/keep-schedules-alive.yml` makes a monthly commit, because
+  GitHub disables scheduled workflows in public repositories after 60 days
+  without one.
+
+Secrets required: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (preferred; falls back
+to `SUPABASE_SERVICE_ROLE_KEY`), and optionally `KEEPALIVE_TABLE` (defaults to
+`document_categories`). If a paid (Pro) plan is used, both workflows can be
+removed.
+
 ### Auto-Update Configuration
 
 The app includes a sophisticated auto-update system for sideloaded installations:
