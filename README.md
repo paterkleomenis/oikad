@@ -151,11 +151,17 @@ activity. Two GitHub Actions keep this project active:
 - `.github/workflows/keep-schedules-alive.yml` makes a monthly commit, because
   GitHub disables scheduled workflows in public repositories after 60 days
   without one.
+- `.github/workflows/supabase-guard.yml` checks the project every 6 hours. If
+  it ever sees HTTP 540 (paused), it restores the project automatically when
+  the optional `SUPABASE_ACCESS_TOKEN` secret is set, otherwise it opens an
+  issue asking for a manual resume.
 
 Secrets required: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (preferred; falls back
 to `SUPABASE_SERVICE_ROLE_KEY`), and optionally `KEEPALIVE_TABLE` (defaults to
-`document_categories`). If a paid (Pro) plan is used, both workflows can be
-removed.
+`document_categories`). For automatic recovery from an unexpected pause, also
+set `SUPABASE_ACCESS_TOKEN` from
+[supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens).
+If a paid (Pro) plan is used, all three workflows can be removed.
 
 ### Auto-Update Configuration
 

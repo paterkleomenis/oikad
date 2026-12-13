@@ -1,0 +1,140 @@
+name: Supabase Guard
+
+# Safety net for the Free plan's inactivity pausing.
+#
+# The keepalive workflow should prevent pausing in the first place. If the
+# project is ever paused anyway (Supabase returns HTTP 540), this workflow
+# restores it automatically when SUPABASE_ACCESS_TOKEN is configured.
+# Without that token it opens an issue so the owner can resume it manually.
+#
+# Create a token at https://supabase.com/dashboard/account/tokens and store
+# it as the SUPABASE_ACCESS_TOKEN repository secret to enable auto-restore.
+
+on:
+  schedule:
+    - cron: "47 */6 * * *" # every 6 hours, offset from the keepalive runs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: supabase-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check status and restore if paused
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KEEPALIVE_TABLE: ${{ secrets.KEEPALIVE_TABLE }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+
+          if [ -z "${SUPABASE_URL:-}" ]; then
+            echo "::error::SUPABASE_URL secret is missing"
+            exit 1
+          fi
+
+          KEY="${SUPABASE_ANON_KEY:-}"
+          [ -z "$KEY" ] && KEY="${SUPABASE_SERVICE_ROLE_KEY:-}"
+          if [ -z "$KEY" ]; then
+            echo "::error::Set SUPABASE_ANON_KEY or SUPABASE_SERVICE_ROLE_KEY"
+            exit 1
+          fi
+
+          TABLE="${KEEPALIVE_TABLE:-document_categories}"
+          URL="${SUPABASE_URL%/}/rest/v1/${TABLE}?select=id&limit=1"
+          REF="${SUPABASE_URL#*://}"
+          REF="${REF%%.*}"
+
+          check() {
+            local code
+            code=$(curl -sS -o /tmp/guard.out -w "%{http_code}" \
+              --connect-timeout 15 --max-time 30 \
+              --retry 3 --retry-delay 5 --retry-all-errors \
+              -H "apikey: ${KEY}" \
+              -H "Authorization: Bearer ${KEY}" \
+              "$URL" 2>/dev/null) || code="000"
+            printf '%s' "$code"
+          }
+
+          notify() {
+            local title="$1" body="$2"
+            if gh issue list --repo "$REPO" --state open --search "$title in:title" \
+                --json title -q '.[].title' | grep -qx "$title"; then
+              echo "Issue already open: $title"
+            else
+              gh issue create --repo "$REPO" --title "$title" --body "$body" || true
+            fi
+          }
+
+          STATUS=$(check)
+          echo "Project status: HTTP ${STATUS}"
+
+          case "$STATUS" in
+            2??)
+              echo "Project is healthy"
+              exit 0
+              ;;
+            540)
+              echo "Project is paused (HTTP 540)"
+              ;;
+            402)
+              echo "::error::Project is restricted (HTTP 402), see billing/usage"
+              notify "Supabase project restricted (HTTP 402)" \
+                "The project is restricted by Supabase's Fair Use Policy or an overdue payment. Resuming will not help. Check the organization's usage and billing pages."
+              exit 1
+              ;;
+            *)
+              echo "::error::Unexpected status HTTP ${STATUS}"
+              notify "Supabase project unreachable (HTTP ${STATUS})" \
+                "The guard could not get a healthy response from the project. Check the dashboard, secrets and \`$URL\`."
+              exit 1
+              ;;
+          esac
+
+          if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
+            notify "Supabase project is paused (restore it)" \
+              "The project returned HTTP 540 (paused). Resume it at https://supabase.com/dashboard/project/${REF}. To restore automatically next time, add a SUPABASE_ACCESS_TOKEN secret."
+            exit 1
+          fi
+
+          echo "Requesting restore for project ${REF}"
+          RESTORE_STATUS=$(curl -sS -o /tmp/restore.out -w "%{http_code}" -X POST \
+            "https://api.supabase.com/v1/projects/${REF}/restore" \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+            --connect-timeout 15 --max-time 60 || echo "000")
+          echo "Restore request: HTTP ${RESTORE_STATUS}"
+          if [ "$RESTORE_STATUS" -lt 200 ] || [ "$RESTORE_STATUS" -ge 300 ]; then
+            sed -e "s/${SUPABASE_ACCESS_TOKEN}/***/g" /tmp/restore.out 2>/dev/null || true
+            notify "Supabase auto-restore failed (HTTP ${RESTORE_STATUS})" \
+              "The project is paused and the restore call returned HTTP ${RESTORE_STATUS}. Resume it at https://supabase.com/dashboard/project/${REF}."
+            exit 1
+          fi
+
+          echo "Waiting for the project to come back"
+          for i in $(seq 1 30); do
+            sleep 20
+            STATUS=$(check)
+            echo "Poll ${i}: HTTP ${STATUS}"
+            if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
+              echo "Project restored and healthy"
+              exit 0
+            fi
+          done
+
+          echo "::error::Project did not become healthy after restore"
+          notify "Supabase restore did not complete" \
+            "The restore request was accepted but the project stayed unhealthy after 10 minutes. Check https://supabase.com/dashboard/project/${REF}."
+          exit 1
